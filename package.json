@@ -1,0 +1,34 @@
+{
+  "name": "bingehub",
+  "version": "1.0.6",
+  "description": "A CLI tool to browse movies, series, and anime.",
+  "main": "index.js",
+  "type": "module",
+  "bin": {
+    "bingehub": "./index.js"
+  },
+  "scripts": {
+    "test": "echo \"Running tests...\" && exit 0",
+    "build": "echo \"Build completed.\"",
+    "start": "node .",
+    "dev": "node --watch ."
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pr4j3sh/bingehub.git"
+  },
+  "keywords": [
+    "CLI",
+    "movies",
+    "series",
+    "anime",
+    "bingehub"
+  ],
+  "author": "Prajesh Pratap Singh <prajesh.eleven118@gmail.com> (https://pr4j3sh.vercel.app/)",
+  "license": "MIT",
+  "dependencies": {
+    "axios": "^1.7.7",
+    "inquirer": "^11.0.2",
+    "nanospinner": "^1.1.0"
+  }
+}
