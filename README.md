@@ -31,7 +31,7 @@ If you want to run the project directly from the source code:
 - Clone the repository:
 
 ```bash
-git clone https://github.com/prajeshElEvEn/bingehub.git
+git clone https://github.com/aayushmanda/bingehub.git
 cd bingehub
 ```
 
