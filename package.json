@@ -8,8 +8,7 @@
     "bingehub": "./index.js"
   },
   "scripts": {
-    "test": "echo \"Running tests...\" && exit 0",
-    "build": "echo \"Build completed.\"",
+    "test": "node --test",
     "start": "node .",
     "dev": "node --watch ."
   },
@@ -30,5 +29,8 @@
     "axios": "^1.7.7",
     "inquirer": "^11.0.2",
     "nanospinner": "^1.1.0"
+  },
+  "engines": {
+    "node": ">=18.3"
   }
 }

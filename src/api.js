@@ -2,158 +2,111 @@ import axios from "axios";
 import inquirer from "inquirer";
 import { createSpinner } from "nanospinner";
 import config from "../config.js";
-import { exit } from "process";
 
-// Fetch movie
-export async function getMovie(query) {
-  const spinner = createSpinner("fetching movies...").start();
-  try {
-    const res = await axios.get(
-      `https://api.tmdb.org/3/search/movie?query=${query}&include_adult=false&language=en-US&page=1`,
-      config,
-    );
+const tmdb = axios.create({
+  baseURL: "https://api.tmdb.org/3",
+  timeout: 15000,
+  ...config,
+});
 
-    const choices = res.data.results.map((result) => ({
-      name: `${result.title || result.original_title} | ${result.release_date.split("-")[0]}`,
-      value: result.id, // Directly store the id
-    }));
+// Year from a TMDB date string; TMDB leaves the date empty for some titles.
+export const year = (date) => (date ? date.slice(0, 4) : "????");
 
-    spinner.success({ text: "movies fetched" });
-
-    const { movie } = await inquirer.prompt([
-      {
-        type: "list",
-        name: "movie",
-        message: "choose a movie:",
-        choices,
-      },
-    ]);
-
-    if (!movie) {
-      spinner.error({ text: "movie not found" });
-      exit(1);
-    }
-
-    return movie; // movie is the id
-  } catch (error) {
-    console.error(error.message); // Log the error message
-    spinner.error({ text: "failed to fetch movies" });
-    exit(1);
+// Turn an axios error into a message that says what actually went wrong.
+export function describe(error) {
+  if (error.response) {
+    const { status } = error.response;
+    if (status === 401) return "TMDB rejected the API token (401)";
+    if (status === 404) return "TMDB has no such title (404)";
+    if (status === 429) return "TMDB rate limit hit, try again shortly (429)";
+    return `TMDB returned HTTP ${status}`;
   }
+  if (error.code === "ECONNABORTED") return "TMDB request timed out";
+  if (error.request) return "could not reach TMDB, check your connection";
+  return error.message;
 }
 
-// Fetch series
-export async function getSeries(query) {
-  const spinner = createSpinner("fetching series...").start();
+// Fetch from TMDB, turn the results into menu choices and let the user pick one.
+// Returns the chosen value, or null when there was nothing to choose from.
+async function pick({ path, params, what, noun, toItems, toChoice }) {
+  const spinner = createSpinner(`fetching ${what}...`).start();
+  let items;
   try {
-    const res = await axios.get(
-      `https://api.tmdb.org/3/search/tv?query=${query}&include_adult=false&language=en-US&page=1`,
-      config,
-    );
-
-    const choices = res.data.results.map((result) => ({
-      name: `${result.name || result.original_name} | ${result.first_air_date.split("-")[0]}`,
-      value: result.id, // Directly store the id
-    }));
-
-    spinner.success({ text: "series fetched" });
-
-    const { series } = await inquirer.prompt([
-      {
-        type: "list",
-        name: "series",
-        message: "choose a series:",
-        choices,
-      },
-    ]);
-
-    if (!series) {
-      spinner.error({ text: "series not found" });
-      exit(1);
-    }
-
-    return series; // series is the id
+    const res = await tmdb.get(path, { params });
+    items = toItems(res.data) ?? [];
   } catch (error) {
-    console.error(error.message); // Log the error message
-    spinner.error({ text: "failed to fetch series" });
-    exit(1);
+    spinner.error({ text: `failed to fetch ${what}` });
+    throw new Error(describe(error));
   }
+
+  if (items.length === 0) {
+    spinner.warn({ text: `no ${what} found` });
+    return null;
+  }
+  spinner.success({ text: `${what} fetched` });
+
+  const { value } = await inquirer.prompt([
+    {
+      type: "list",
+      name: "value",
+      message: `choose ${noun}:`,
+      choices: items.map(toChoice),
+      pageSize: 15,
+    },
+  ]);
+  return value;
 }
 
-// Fetch season
-export async function getSeason(id) {
-  const spinner = createSpinner("fetching seasons...").start();
-  try {
-    const res = await axios.get(
-      `https://api.tmdb.org/3/tv/${id}?append_to_response=external_ids`,
-      config,
-    );
+const search = { include_adult: false, language: "en-US", page: 1 };
 
-    const choices = res.data.seasons
-      .filter((season) => season.season_number !== 0) // Filter out season 0
-      .map((season) => ({
-        name: `Season - ${season.season_number} | ${season.name}`,
-        value: season.season_number, // Directly store the season number
-      }));
+// axios encodes `params`, so titles with &, # or ? search correctly.
+export const getMovie = (query) =>
+  pick({
+    path: "/search/movie",
+    params: { ...search, query },
+    what: "movies",
+    noun: "a movie",
+    toItems: (data) => data.results,
+    toChoice: (m) => ({
+      name: `${m.title || m.original_title} | ${year(m.release_date)}`,
+      value: m.id,
+    }),
+  });
 
-    spinner.success({ text: "seasons fetched" });
+export const getSeries = (query) =>
+  pick({
+    path: "/search/tv",
+    params: { ...search, query },
+    what: "series",
+    noun: "a series",
+    toItems: (data) => data.results,
+    toChoice: (s) => ({
+      name: `${s.name || s.original_name} | ${year(s.first_air_date)}`,
+      value: s.id,
+    }),
+  });
 
-    const { season } = await inquirer.prompt([
-      {
-        type: "list",
-        name: "season",
-        message: "choose a season:",
-        choices,
-      },
-    ]);
+export const getSeason = (id) =>
+  pick({
+    path: `/tv/${id}`,
+    what: "seasons",
+    noun: "a season",
+    // Season 0 is "Specials" on TMDB; skip it.
+    toItems: (data) => data.seasons?.filter((s) => s.season_number !== 0),
+    toChoice: (s) => ({
+      name: `Season - ${s.season_number} | ${s.name}`,
+      value: s.season_number,
+    }),
+  });
 
-    if (!season) {
-      spinner.error({ text: "season not found" });
-      exit(1);
-    }
-
-    return season; // season is the season number
-  } catch (error) {
-    console.error(error.message); // Log the error message
-    spinner.error({ text: "failed to fetch season" });
-    exit(1);
-  }
-}
-
-// Fetch episode
-export async function getEpisode(id, season) {
-  const spinner = createSpinner("fetching episodes...").start();
-  try {
-    const res = await axios.get(
-      `https://api.tmdb.org/3/tv/${id}/season/${season}`,
-      config,
-    );
-
-    const choices = res.data.episodes.map((episode) => ({
-      name: `Episode - ${episode.episode_number} | ${episode.name}`,
-      value: episode.episode_number, // Directly store the episode number
-    }));
-
-    spinner.success({ text: "episodes fetched" });
-
-    const { episode } = await inquirer.prompt([
-      {
-        type: "list",
-        name: "episode",
-        message: "choose an episode:",
-        choices,
-      },
-    ]);
-
-    if (!episode) {
-      spinner.error({ text: "episode not found" });
-      exit(1);
-    }
-
-    return episode; // episode is the episode number
-  } catch (error) {
-    console.error(error.message); // Log the error message
-    spinner.error({ text: "failed to fetch episode" });
-    exit(1);
-  }
-}
+export const getEpisode = (id, season) =>
+  pick({
+    path: `/tv/${id}/season/${season}`,
+    what: "episodes",
+    noun: "an episode",
+    toItems: (data) => data.episodes,
+    toChoice: (e) => ({
+      name: `Episode - ${e.episode_number} | ${e.name}`,
+      value: e.episode_number,
+    }),
+  });
