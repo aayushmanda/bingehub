@@ -6,7 +6,7 @@ import { exit } from "process";
 import { getEpisode, getMovie, getSeason, getSeries } from "./src/api.js";
 import { openUrl } from "./src/utils.js";
 
-const EMBED = "https://vsembed.ru/embed";
+const EMBED = "https://vidsrc.sh/embed";
 
 const HELP = `usage: bingehub [--browser <name>]
 
